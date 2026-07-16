@@ -4,6 +4,10 @@ on:
   push:
     branches: [ main ]
 
+env:
+  ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
+  JAVA_HOME: /usr/lib/jvm/java-11-openjdk-amd64
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,6 +20,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '11'
+
+      - name: Install Android SDK commandline tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget unzip
+          mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools
+          cd ${ANDROID_SDK_ROOT}/cmdline-tools
+          wget https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip -O cmdline-tools.zip
+          unzip cmdline-tools.zip
+          # move into expected folder structure
+          mkdir -p ${ANDROID_SDK_ROOT}/cmdline-tools/latest
+          mv ${ANDROID_SDK_ROOT}/cmdline-tools/cmdline-tools/* ${ANDROID_SDK_ROOT}/cmdline-tools/latest/ || true
+          export PATH=${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools:$PATH
+          yes | sdkmanager --sdk_root=${ANDROID_SDK_ROOT} --licenses || true
+
+      - name: Install required SDK packages
+        run: |
+          export PATH=${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin:${ANDROID_SDK_ROOT}/platform-tools:$PATH
+          sdkmanager --sdk_root=${ANDROID_SDK_ROOT} "platform-tools" "platforms;android-33" "build-tools;33.0.2"
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -30,7 +53,7 @@ jobs:
 
       - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleRelease --stacktrace
 
       - name: Upload artifact (for debugging)
         uses: actions/upload-artifact@v4
