@@ -15,6 +15,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify Flutter project exists
+        run: |
+          echo "Checking for pubspec.yaml..."
+          if [ -f "pubspec.yaml" ]; then
+            echo "Found pubspec.yaml in repository root."
+            exit 0
+          fi
+          # check common subdirectories
+          if [ -f "app/pubspec.yaml" ]; then
+            echo "Found pubspec.yaml in ./app — consider setting working-directory in the workflow."
+          fi
+          if [ -d "android" ] || [ -f "android/gradlew" ]; then
+            echo "Found android/ directory or android/gradlew."
+          fi
+          echo "ERROR: pubspec.yaml not found in repository root. CI cannot build APK."
+          echo "Options:"
+          echo "  1) Push your Flutter project (pubspec.yaml + android/) to the repo root" 
+          echo "  2) Edit workflow and set 'working-directory' to the Flutter project folder that contains pubspec.yaml" 
+          echo "  3) Run 'flutter create .' locally and commit the generated android/ and gradle wrapper files if appropriate"
+          echo "Listing repository root contents for debugging:" 
+          ls -la
+          exit 1
+
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -90,7 +113,6 @@ jobs:
           if command -v apksigner >/dev/null 2>&1; then
             apksigner sign --ks android/keystore/keystore.jks --ks-pass pass:$KEYSTORE_PASSWORD --key-pass pass:$KEY_PASSWORD --out "$APK" "$ZIPALIGNED"
           else
-            # fallback to jarsigner then zipalign again
             jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore android/keystore/keystore.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" "$ZIPALIGNED" "$KEY_ALIAS"
             zipalign -v -p 4 "$ZIPALIGNED" "$APK"
           fi
